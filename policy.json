@@ -1,0 +1,4 @@
+{
+  "dead-letter-exchange": "sigma.dlx",
+  "dead-letter-routing-key": "sigma.notifications.failed"
+}

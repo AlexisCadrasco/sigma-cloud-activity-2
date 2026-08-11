@@ -1,0 +1,85 @@
+services:
+
+  postgres:
+    image: postgres:16
+    container_name: sigma-postgres
+    environment:
+      POSTGRES_DB: sigma
+      POSTGRES_USER: sigma
+      POSTGRES_PASSWORD: sigma_dev_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sigma -d sigma"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: sigma-rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: sigma
+      RABBITMQ_DEFAULT_PASS: sigma_dev_password
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build:
+      context: ./services/api
+    container_name: sigma-api
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+
+  function:
+      build:
+        context: ./services/function
+      container_name: sigma-function
+      ports:
+        - "8001:8001"
+      restart: unless-stopped
+  worker:
+      build:
+        context: ./services/worker
+      container_name: sigma-worker
+      environment:
+        RABBITMQ_HOST: rabbitmq
+        RABBITMQ_USER: sigma
+        RABBITMQ_PASSWORD: sigma_dev_password
+        POSTGRES_HOST: postgres
+        POSTGRES_DB: sigma
+        POSTGRES_USER: sigma
+        POSTGRES_PASSWORD: sigma_dev_password
+      depends_on:
+        rabbitmq:
+          condition: service_healthy
+        postgres:
+          condition: service_healthy
+      restart: unless-stopped
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: sigma-prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus:/etc/prometheus
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: sigma-grafana
+    ports:
+      - "3000:3000"
+    depends_on:
+      - prometheus
+
+volumes:
+  postgres_data:
